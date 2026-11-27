@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Backpacks Spot — Concept Ad</title>
+  <meta name="description" content="An animated concept ad for Patagonia backpacks, drawn entirely in JavaScript on a canvas.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0b0d0c;
+      --panel: #151917;
+      --ink: #efe7da;
+      --muted: #9a9387;
+      --accent: #d9622f;
+      --track: #2a302c;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font: 15px/1.4 "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+      letter-spacing: 0.02em;
+      display: grid;
+      place-items: center;
+      min-height: 100svh;
+      padding: 16px;
+    }
+    .player {
+      width: min(100%, calc((100svh - 120px) * 16 / 9), 1600px);
+      display: grid;
+      gap: 10px;
+    }
+    .stage {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border-radius: 6px;
+      overflow: hidden;
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+      cursor: pointer;
+    }
+    .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .big-play {
+      position: absolute; inset: 0; margin: auto;
+      width: 96px; height: 96px; border-radius: 50%;
+      border: 2px solid rgba(239, 231, 218, 0.85);
+      background: rgba(10, 12, 11, 0.45);
+      color: var(--ink);
+      display: grid; place-items: center;
+      backdrop-filter: blur(4px);
+      transition: opacity 0.25s, transform 0.25s;
+      pointer-events: none;
+    }
+    .big-play svg { width: 34px; height: 34px; margin-left: 5px; }
+    .stage:not(.paused) .big-play { opacity: 0; transform: scale(0.9); }
+
+    .controls {
+      display: flex; align-items: center; gap: 12px;
+      background: var(--panel);
+      border-radius: 6px;
+      padding: 8px 12px;
+    }
+    .controls button {
+      appearance: none; border: 0; background: transparent; color: var(--ink);
+      font: inherit; font-weight: 600; font-size: 14px; letter-spacing: 0.12em; text-transform: uppercase;
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 8px; border-radius: 4px; cursor: pointer; white-space: nowrap;
+    }
+    .controls button:hover { background: rgba(255, 255, 255, 0.06); }
+    .controls button:focus-visible, .scrub:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .controls button[disabled] { opacity: 0.5; cursor: default; }
+    .controls svg { width: 18px; height: 18px; flex: none; }
+    #play { padding: 6px; }
+    #play.is-playing .i-play, #play:not(.is-playing) .i-pause { display: none; }
+    .scrub {
+      flex: 1; min-width: 60px;
+      appearance: none; -webkit-appearance: none;
+      height: 4px; border-radius: 2px; margin: 0;
+      background: linear-gradient(to right, var(--accent) var(--p, 0%), var(--track) var(--p, 0%));
+      cursor: pointer;
+    }
+    .scrub::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--ink); border: 0; }
+    .scrub::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--ink); border: 0; }
+    .time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; min-width: 76px; text-align: right; }
+    .note { margin: 0; color: var(--muted); font-size: 13px; text-align: center; }
+    .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: #e5484d; display: none; }
+    #export.recording .rec-dot { display: inline-block; animation: blink 1s steps(2, start) infinite; }
+    @keyframes blink { to { visibility: hidden; } }
+
+    @media (max-width: 560px) {
+      .controls { gap: 6px; padding: 6px 8px; }
+      .controls .label { display: none; }
+      .time { min-width: 0; }
+    }
+
+    /* ?capture — bare canvas filling the viewport, used for frame-exact video renders */
+    body.capture { padding: 0; display: block; background: #000; }
+    body.capture .player { width: 100vw; gap: 0; }
+    body.capture .stage { width: 100vw; height: 100vh; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
+    body.capture .controls, body.capture .note, body.capture .big-play { display: none; }
+  </style>
+</head>
+<body>
+  <main class="player">
+    <div class="stage" id="stage">
+      <canvas id="ad" width="1920" height="1080" role="img"
+        aria-label="Animated ad: a hiker with a backpack crosses a mountain ridge at dawn, the backpack's features are shown up close, then a night campsite, ending on the line: Wear it out. Repair it. Pass it on."></canvas>
+      <div class="big-play" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button id="play" class="is-playing" type="button" aria-label="Pause">
+        <svg class="i-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg>
+        <svg class="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>
+      </button>
+      <input id="scrub" class="scrub" type="range" min="0" max="31" step="0.01" value="0" aria-label="Seek">
+      <span id="time" class="time">0:00 / 0:31</span>
+      <button id="replay" type="button" aria-label="Replay">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>
+        <span class="label">Replay</span>
+      </button>
+      <button id="export" type="button" aria-label="Export video">
+        <span class="rec-dot"></span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>
+        <span class="label">Export</span>
+      </button>
+    </div>
+
+    <p class="note">Unofficial concept ad — not affiliated with or endorsed by Patagonia, Inc. &nbsp;·&nbsp; Space: play/pause &nbsp;·&nbsp; ← →: seek</p>
+  </main>
+
+  <script src="ad.js"></script>
+</body>
+</html>
